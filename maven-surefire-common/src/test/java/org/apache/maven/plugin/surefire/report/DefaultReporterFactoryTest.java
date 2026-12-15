@@ -345,6 +345,28 @@ public class DefaultReporterFactoryTest {
     }
 
     @Test
+    public void duplicateTerminalResultForSameRunIdDoesNotBecomeFlake() {
+        DefaultReporterFactory factory =
+                newRerunReporterFactory("tmp-deduplicate-test-run-id", new DummyTestReporter());
+        TestSetRunListener listener = (TestSetRunListener) factory.createTestReportListener();
+
+        SimpleReportEntry failed = failed(NORMAL_RUN, 42L, OUTER_CLASS, "test", ASSERTION_FAIL);
+        SimpleReportEntry duplicateSuccess = passed(NORMAL_RUN, 42L, OUTER_CLASS, "test");
+        SimpleReportEntry testSet = new SimpleReportEntry(
+                NORMAL_RUN, 0L, OUTER_CLASS, null, null, null, systemProps());
+        listener.testSetStarting(testSet);
+        listener.testFailed(failed);
+        listener.testSucceeded(duplicateSuccess);
+        listener.testSetCompleted(testSet);
+
+        RunStatistics statistics = factory.getGlobalRunStatistics();
+        assertEquals(1, statistics.getCompletedCount());
+        assertEquals(0, statistics.getErrors());
+        assertEquals(1, statistics.getFailures());
+        assertEquals(0, statistics.getFlakes());
+    }
+
+    @Test
     public void nestedBeforeAllFailingOnEveryRunIsAnErrorEvenIfAnOuterTestPassed() {
         MessageUtils.setColorEnabled(false);
         DummyTestReporter reporter = new DummyTestReporter();

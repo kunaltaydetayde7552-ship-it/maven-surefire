@@ -22,10 +22,12 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
@@ -447,10 +449,15 @@ public class TestSetRunListener implements TestReportListener<TestOutputReportEn
     }
 
     private void addTestMethodStats(TestSetReportEntry report) {
+        Set<Long> testRunIds = new HashSet<>();
         for (WrappedReportEntry reportEntry : getTestSetStats(report).getReportEntries()) {
+            Long testRunId = reportEntry.getTestRunId();
+            if (testRunId != null && !testRunIds.add(testRunId)) {
+                continue;
+            }
             TestMethodStats methodStats = new TestMethodStats(
                     reportEntry.getClassMethodName(),
-                    reportEntry.getTestRunId(),
+                    testRunId,
                     reportEntry.getReportEntryType(),
                     reportEntry.getStackTraceWriter(),
                     reportEntry.getSourceName(),
