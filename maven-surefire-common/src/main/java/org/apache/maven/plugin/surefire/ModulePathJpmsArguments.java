@@ -18,7 +18,9 @@
  */
 package org.apache.maven.plugin.surefire;
 
+import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -36,9 +38,11 @@ import org.codehaus.plexus.languages.java.jpms.JavaModuleDescriptor.JavaExports;
 import org.codehaus.plexus.languages.java.jpms.LocationManager;
 import org.codehaus.plexus.languages.java.jpms.ResolvePathsRequest;
 import org.codehaus.plexus.languages.java.jpms.ResolvePathsResult;
+import org.codehaus.plexus.languages.java.version.JavaVersion;
 
 import static java.util.Collections.emptyList;
 import static org.apache.maven.surefire.booter.Classpath.emptyClasspath;
+import static org.apache.maven.surefire.booter.SystemUtils.toJdkVersionFromReleaseFile;
 
 /**
  * The guesses Surefire makes about the module path when running with Maven 3.
@@ -106,6 +110,11 @@ final class ModulePathJpmsArguments {
                 .setJdkHome(javaHome)
                 .setIncludeStatic(true)
                 .setModuleDescriptor(mainModule);
+
+        BigDecimal jdkVersion = javaHome == null ? null : toJdkVersionFromReleaseFile(new File(javaHome));
+        if (jdkVersion != null) {
+            req.setTargetRelease(JavaVersion.parse(jdkVersion.toString()));
+        }
 
         ResolvePathsResult<String> result = locationManager.resolvePaths(req);
         for (Entry<String, Exception> entry : result.getPathExceptions().entrySet()) {

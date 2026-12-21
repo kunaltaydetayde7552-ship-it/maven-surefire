@@ -18,27 +18,87 @@
  */
 package org.apache.maven.plugin.surefire;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.maven.plugin.surefire.log.PluginConsoleLogger;
 import org.apache.maven.surefire.booter.Classpath;
 import org.apache.maven.surefire.providerapi.ProviderRequirements;
 import org.codehaus.plexus.languages.java.jpms.JavaModuleDescriptor;
+import org.codehaus.plexus.languages.java.jpms.LocationManager;
 import org.codehaus.plexus.languages.java.jpms.ModuleNameSource;
+import org.codehaus.plexus.languages.java.jpms.ResolvePathsRequest;
 import org.codehaus.plexus.languages.java.jpms.ResolvePathsResult;
+import org.codehaus.plexus.languages.java.version.JavaVersion;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.Collections.emptyMap;
 import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class ModulePathJpmsArgumentsTest {
+
+    @TempDir
+    Path tempFolder;
+
+    @Test
+    public void shouldPassJdkReleaseToPathResolver() throws Exception {
+        Files.write(
+                tempFolder.resolve("release"),
+                singletonList("JAVA_VERSION=\"17.0.13\""),
+                StandardCharsets.ISO_8859_1);
+
+        LocationManager locationManager = mock(LocationManager.class);
+        ResolvePathsResult<String> result = resolvedForMainModule();
+        when(locationManager.resolvePaths(any(ResolvePathsRequest.class))).thenReturn(result);
+
+        ModulePathJpmsArguments.forMainModule(
+                locationManager,
+                new Classpath(singletonList("classes")),
+                newModule("demo").build(),
+                tempFolder.toString(),
+                singletonList("demo"),
+                mock(PluginConsoleLogger.class));
+
+        ArgumentCaptor<ResolvePathsRequest> request = ArgumentCaptor.forClass(ResolvePathsRequest.class);
+        verify(locationManager).resolvePaths(request.capture());
+        assertThat(request.getValue().getTargetRelease()).isEqualTo(JavaVersion.parse("17.0"));
+    }
+
+    @Test
+    public void shouldKeepResolverFallbackWhenJdkReleaseIsUnavailable() throws Exception {
+        LocationManager locationManager = mock(LocationManager.class);
+        ResolvePathsResult<String> result = resolvedForMainModule();
+        when(locationManager.resolvePaths(any(ResolvePathsRequest.class))).thenReturn(result);
+
+        ModulePathJpmsArguments.Layout layout = ModulePathJpmsArguments.forMainModule(
+                locationManager,
+                new Classpath(singletonList("classes")),
+                newModule("demo").build(),
+                tempFolder.toString(),
+                singletonList("demo"),
+                mock(PluginConsoleLogger.class));
+
+        ArgumentCaptor<ResolvePathsRequest> request = ArgumentCaptor.forClass(ResolvePathsRequest.class);
+        verify(locationManager).resolvePaths(request.capture());
+        assertThat(request.getValue().getTargetRelease()).isNull();
+        assertThat(layout.getJpmsArguments())
+                .containsExactly(new String[] {"--add-opens", "demo/demo=junit"});
+    }
 
     @Test
     public void shouldExportFriendOnlyPackagesAndOpenTestPackages() {
@@ -187,6 +247,16 @@ public class ModulePathJpmsArgumentsTest {
         ResolvePathsResult<String> result = mock(ResolvePathsResult.class);
         when(result.getPathElements()).thenReturn(pathElements);
         when(result.getModulepathElements()).thenReturn(modulePathElements);
+        return result;
+    }
+
+    private static ResolvePathsResult<String> resolvedForMainModule() {
+        Map<String, JavaModuleDescriptor> pathElements = new LinkedHashMap<>();
+        pathElements.put("classes", newModule("demo").build());
+        pathElements.put("junit.jar", newModule("junit").build());
+        ResolvePathsResult<String> result = resolved(pathElements, "classes", "junit.jar");
+        when(result.getPathExceptions()).thenReturn(emptyMap());
+        when(result.getClasspathElements()).thenReturn(emptyList());
         return result;
     }
 }
